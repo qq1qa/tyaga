@@ -557,7 +557,7 @@ function paintPlans(){
   const [m,l,k,s]=PERIODS[per];
   $('#planGrid').innerHTML=PLANS.map((p,i)=>{
     const mo=Math.round(p.base*k/10)*10,total=mo*m,save=p.base*m-total;
-    return `<article class="plan ${p.hot?'hot':''}">${p.hot?'<span class="pop">Выбор клуба</span>':''}<h3>${p.n}</h3><p class="desc">${p.d}</p><div class="pr"><b>${new Intl.NumberFormat('ru-RU').format(mo)}</b><span>₽ / мес</span></div><p class="tot">${m>1?`Итого ${fmt(total)} · <em>экономия ${fmt(save)}</em>`:'Без обязательств, продлевается вручную'}</p>
+    return `<article class="plan ${p.hot?'hot':''}">${p.hot?'<span class="pop">Выбор клуба</span>':''}<h3>${p.n}</h3><p class="desc">${p.d}</p><div class="pr"><b>${fmt(mo)}</b><span>/ мес</span></div><p class="tot">${m>1?`Итого ${fmt(total)} · <em>экономия ${fmt(save)}</em>`:'Без обязательств, продлевается вручную'}</p>
     <ul>${p.f.map(([t,y])=>`<li class="${y?'':'no'}">${t}</li>`).join('')}</ul><button class="btn ${p.hot?'':'ghost'}" data-plan="${i}">Выбрать «${p.n}»</button></article>`;
   }).join('');
 }
@@ -644,11 +644,25 @@ const keys=Object.keys(D).filter(k=>CYR.test(k)).sort((a,b)=>b.length-a.length);
 const LET='А-Яа-яЁёІіЇїЄєҐґ';const RE=new RegExp('(?:'+keys.map(k=>(new RegExp('^['+LET+'A-Za-z]').test(k)?'(?<!['+LET+'A-Za-z])':'')+esc(k).replace(/ /g,'[\\s\\u00A0]+')+(new RegExp('['+LET+']$').test(k)?'(?!['+LET+'])':'')).join('|')+')','g');
 let lang='ru';
 const idx=l=>l==='uk'?0:1;
+/* currency: demo rate 100 ₽ = $1 (EN) and 100 ₽ = ₴41 (UK); RU keeps rubles */
+const HAS=/[А-Яа-яЁёІіЇїЄєҐґ₽]/;
+const grp=(n,sep)=>String(n).replace(/\B(?=(\d{3})+(?!\d))/g,sep);
+const CUR=/(\d[\d   ]*(?:[.,]\d+)?)[\s ]*(млн|M)?[\s ]*₽/g;
+function cur(s,l){
+  if(l==='ru'||s.indexOf('₽')<0)return s;
+  return s.replace(CUR,(m,num,mil)=>{
+    let rub=parseFloat(num.replace(/[\s  ]/g,'').replace(',','.'));
+    if(isNaN(rub))return m;
+    if(mil)rub*=1e6;
+    if(l==='en'){return '$'+grp(Math.round(rub/100),',')}
+    const u=rub*0.41;return grp(u>=100?Math.round(u/10)*10:Math.round(u),' ')+' ₴';
+  });
+}
 function tr(s,l){
-  if(l==='ru'||!CYR.test(s))return s;
+  if(l==='ru'||!HAS.test(s))return s;
   const n=norm(s),e=D[n];
-  if(e&&e[idx(l)]){return s.match(/^\s*/)[0]+e[idx(l)]+s.match(/\s*$/)[0]}
-  return s.replace(RE,m=>{const v=D[norm(m)];return v&&v[idx(l)]?v[idx(l)]:m});
+  if(e&&e[idx(l)]){return cur(s.match(/^\s*/)[0]+e[idx(l)]+s.match(/\s*$/)[0],l)}
+  return cur(s.replace(RE,m=>{const v=D[norm(m)];return v&&v[idx(l)]?v[idx(l)]:m}),l);
 }
 const T=new WeakMap(),A=['placeholder','aria-label','title','alt'],AT=new WeakMap();
 const skip=n=>{const p=n.parentNode;return !p||/^(SCRIPT|STYLE|NOSCRIPT|TEXTAREA)$/.test(p.nodeName)||(p.closest&&p.closest('.i18n-sw'))};
@@ -656,7 +670,7 @@ function doText(n){
   if(skip(n))return;
   const r=T.get(n);
   const orig=r&&n.data===r.s?r.o:n.data;
-  if(!CYR.test(orig)){T.delete(n);return}
+  if(!HAS.test(orig)){T.delete(n);return}
   const out=tr(orig,lang);
   if(out!==n.data)n.data=out;
   T.set(n,{o:orig,s:out});
@@ -668,7 +682,7 @@ function doAttr(el){
     const v=el.getAttribute(a);
     let m=AT.get(el);const r=m&&m[a];
     const orig=r&&v===r.s?r.o:v;
-    if(!CYR.test(orig)){if(r)delete m[a];continue}
+    if(!HAS.test(orig)){if(r)delete m[a];continue}
     const out=tr(orig,lang);
     if(out!==v)el.setAttribute(a,out);
     if(!m){m={};AT.set(el,m)}m[a]={o:orig,s:out};
